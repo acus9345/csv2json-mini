@@ -52,7 +52,7 @@ The package is ESM. `require("csv2json-mini")` also works on Node 22.12 or newer
 | --- | --- | --- | --- |
 | `-d, --delimiter <char>` | `delimiter` | `,` | Field separator. `tab` means a tab character. |
 | `--no-header` | `header: false` | header on | Return arrays instead of objects. |
-| `--trim` | `trim: true` | off | Trim spaces around values. |
+| `--trim` | `trim: true` | off | Trim spaces around unquoted values. |
 | `--compact` | (n/a) | off | Print JSON on one line. |
 
 Also exported: `parseCsv(text, delimiter)` returns the raw rows as arrays of strings, and `CsvError` is the error type for bad CSV.

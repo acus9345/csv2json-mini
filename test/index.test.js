@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -24,8 +24,14 @@ test("handles quotes, embedded delimiters, line breaks and doubled quotes", () =
 test("supports other delimiters, no header, trimming, BOM and blank lines", () => {
   assert.deepEqual(csvToJson("a;b\n1;2", { delimiter: ";" }), [{ a: "1", b: "2" }]);
   assert.deepEqual(csvToJson("1,2\n3,4", { header: false }), [["1", "2"], ["3", "4"]]);
-  assert.deepEqual(csvToJson("a , b\n 1 , 2 ", { trim: true }), [{ a: "1", b: "2" }]);
+  assert.deepEqual(csvToJson('a , b\n 1 ," 2 "', { trim: true }), [{ a: "1", b: " 2 " }]);
   assert.deepEqual(csvToJson("﻿a\n1\n\n"), [{ a: "1" }]);
+});
+
+test("preserves explicitly quoted empty fields on single-column rows", () => {
+  assert.deepEqual(csvToJson('name\n""\nAda'), [{ name: "" }, { name: "Ada" }]);
+  assert.deepEqual(csvToJson('name\n""'), [{ name: "" }]);
+  assert.deepEqual(parseCsv('""'), [[""]]);
 });
 
 test("empty input gives an empty array", () => {
@@ -39,8 +45,13 @@ test("bad input fails with a helpful, located message", () => {
   assert.throws(() => csvToJson("a,b\n1"), /Line 2: expected 2 values .* found 1/);
   assert.throws(() => csvToJson("a,a\n1,2"), /appears twice/);
   assert.throws(() => csvToJson('a\nx"y'), /quote appears in the middle/);
+  assert.throws(() => csvToJson('a,b\n"x"y,2'), (e) => e instanceof CsvError && e.line === 2 && /unexpected text after closing quote/.test(e.message));
+  assert.throws(() => csvToJson('a,b\n1,"line 1\nline 2"\n3'), (e) => e instanceof CsvError && e.line === 4 && /Line 4: expected 2 values .* found 1/.test(e.message));
+  assert.throws(() => csvToJson('a,b\n1,"line 1\rline 2"\r3'), (e) => e instanceof CsvError && e.line === 4 && /Line 4: expected 2 values .* found 1/.test(e.message));
+  assert.throws(() => csvToJson("\na,a\n1,2"), (e) => e instanceof CsvError && e.line === 2 && /Line 2: .*appears twice/.test(e.message));
   assert.throws(() => parseCsv(42), /must be a string/);
   assert.throws(() => csvToJson("a", { delimiter: '"' }), /delimiter must be one character/);
+  assert.throws(() => csvToJson("a", { delimiter: null }), /delimiter must be one character/);
 });
 
 test("large input is fast", () => {
@@ -54,11 +65,15 @@ test("large input is fast", () => {
 
 test("CLI converts a file and reads stdin", () => {
   const dir = mkdtempSync(join(tmpdir(), "csv2json-"));
-  const file = join(dir, "people.csv");
-  writeFileSync(file, "name,age\nAda,36\n");
-  assert.deepEqual(JSON.parse(execFileSync(process.execPath, [cli, file], { encoding: "utf8" })), [{ name: "Ada", age: "36" }]);
-  const piped = spawnSync(process.execPath, [cli, "--compact", "--delimiter", "tab"], { input: "a\tb\n1\t2\n", encoding: "utf8" });
-  assert.equal(piped.stdout.trim(), '[{"a":"1","b":"2"}]');
+  try {
+    const file = join(dir, "people.csv");
+    writeFileSync(file, "name,age\nAda,36\n");
+    assert.deepEqual(JSON.parse(execFileSync(process.execPath, [cli, file], { encoding: "utf8" })), [{ name: "Ada", age: "36" }]);
+    const piped = spawnSync(process.execPath, [cli, "--compact", "--delimiter", "tab"], { input: "a\tb\n1\t2\n", encoding: "utf8" });
+    assert.equal(piped.stdout.trim(), '[{"a":"1","b":"2"}]');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("CLI explains mistakes without stack traces", () => {
