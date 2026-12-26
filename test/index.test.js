@@ -43,6 +43,23 @@ test("bad input fails with a helpful, located message", () => {
   assert.throws(() => csvToJson("a", { delimiter: '"' }), /delimiter must be one character/);
 });
 
+test("a quoted empty value is a value, not a blank line", () => {
+  assert.deepEqual(csvToJson('note\n""\nx\n""'), [{ note: "" }, { note: "x" }, { note: "" }]);
+  assert.deepEqual(parseCsv('""\r\n\r\n""'), [[""], [""]]);
+});
+
+test("errors give the line in the file, after blank lines and values with line breaks", () => {
+  assert.throws(() => csvToJson('a,b\n"x\ny",1\n1'), /^CsvError: Line 4: expected 2 values/);
+  assert.throws(() => csvToJson("a,b\n\n\n1"), /^CsvError: Line 4: expected 2 values/);
+  assert.throws(() => csvToJson("\n\na,a\n1,2"), /^CsvError: Line 3: .*appears twice/);
+  assert.throws(() => csvToJson('a,b\r"x\ry",1\r1'), /^CsvError: Line 4: expected 2 values/);
+});
+
+test("trim leaves quoted values alone", () => {
+  assert.deepEqual(csvToJson('a,b\n" x ", y ', { trim: true }), [{ a: " x ", b: "y" }]);
+  assert.deepEqual(csvToJson('a,b\n" x " ,y', { trim: true }), [{ a: " x ", b: "y" }]);
+});
+
 test("large input is fast", () => {
   const rows = Array.from({ length: 100_000 }, (_, i) => `${i},"name ${i}",${i * 2}`);
   const started = Date.now();

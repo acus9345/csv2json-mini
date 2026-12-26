@@ -3,6 +3,14 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- A row holding only a quoted empty value (`""`) is kept. It used to be dropped as a blank line, so single-column files lost rows.
+- Errors about a row or the header give the right line when blank lines or values with line breaks come before it.
+- `--trim` / `trim: true` leaves spaces inside quoted values alone, as documented.
+
 ## [0.2.0] - 2026-10-18
 
 ### Added
